@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12101c" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -95,7 +95,7 @@
   .app-nav button.active .ic { transform: translateY(-1px) scale(1.12); stroke-width: 2.1; }
   .app-nav .badge { position: absolute; top: 1px; left: calc(50% + 6px); }
 
-  .conv-item { display: flex; align-items: center; gap: 13px; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid var(--line); transition: background .12s; }
+  .conv-item { width: 100%; text-align: left; background: transparent; border-radius: 0; display: flex; align-items: center; gap: 13px; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid var(--line); transition: background .12s; }
   .conv-item:last-child { border-bottom: none; }
   .conv-item:active { background: var(--surface2); }
   .avatar-wrapper { position: relative; flex-shrink: 0; }
@@ -207,8 +207,8 @@
   #emoji-panel { position: absolute; left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom)); background: var(--surface); border-radius: 20px; padding: 10px; display: none; flex-wrap: wrap; gap: 4px; max-height: 190px; overflow-y: auto; box-shadow: 0 10px 40px rgba(20,10,60,.22); z-index: 5; }
   body.kb #emoji-panel { bottom: 66px; }
   #emoji-panel.active { display: flex; animation: pop .18s ease; }
-  #emoji-panel span { font-size: 25px; cursor: pointer; padding: 5px; border-radius: 10px; }
-  #emoji-panel span:active { background: var(--surface2); }
+  #emoji-panel button { font-size: 25px; cursor: pointer; padding: 5px; border-radius: 10px; }
+  #emoji-panel button:active { background: var(--surface2); }
 
   #msg-menu-backdrop { position: fixed; inset: 0; background: rgba(10,6,30,.42); backdrop-filter: blur(3px); z-index: 2400; display: none; }
   #msg-menu-backdrop.active { display: block; }
@@ -271,102 +271,9 @@
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   .list-card:empty { display: none; }
 </style>
-<script>
-/* 依赖库加载：先读本地缓存（二次打开零网络）；没有缓存则同时请求多个来源，谁先到用谁，并缓存下来。
-   来源包含 esm.sh（上一版就是用它，你的网络能通），失败原因会记录并显示在登录框下面。 */
-(function () {
-  var VER = '2.45.4', KEY = 'ch2lib:' + VER, ERR = window.__libErr = [];
-  var TXT = [
-    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + VER + '/dist/umd/supabase.js',
-    'https://fastly.jsdelivr.net/npm/@supabase/supabase-js@' + VER + '/dist/umd/supabase.js',
-    'https://gcore.jsdelivr.net/npm/@supabase/supabase-js@' + VER + '/dist/umd/supabase.js',
-    'https://unpkg.com/@supabase/supabase-js@' + VER + '/dist/umd/supabase.js',
-    'https://registry.npmmirror.com/@supabase/supabase-js/' + VER + '/files/dist/umd/supabase.js',
-    'https://cdn.bootcdn.net/ajax/libs/supabase-js/' + VER + '/umd/supabase.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/supabase-js/' + VER + '/umd/supabase.min.js'
-  ];
-  var ESM = [
-    'https://esm.sh/@supabase/supabase-js@' + VER + '?bundle',
-    'https://esm.sh/@supabase/supabase-js@2',
-    'https://esm.run/@supabase/supabase-js@' + VER
-  ];
-  function host(u) { return u.split('/')[2]; }
-  function inject(src) { var el = document.createElement('script'); el.text = src; (document.head || document.documentElement).appendChild(el); }
-  function ok() { return !!(window.supabase && window.supabase.createClient); }
-  /* 你的浏览器环境里可能存在 module / exports / define 等全局对象，会让库把自己"导出"到别处而不是挂到 window.supabase。
-     所以执行时先屏蔽这些全局（强制挂 window），不行再从 module.exports 里取。 */
-  function run(code) {
-    var errs = [], onerr = function (e) { errs.push(String(e && e.message || e).slice(0, 80)); };
-    window.addEventListener('error', onerr);
-    try {
-      window.supabase = undefined; try { delete window.supabase; } catch (e) {}
-      inject('(function(module,exports,define,require){' + code + '\n}).call(window,undefined,undefined,undefined,undefined);');
-      if (ok()) return;
-      window.__m = { exports: {} };
-      inject('(function(module,exports,define,require){' + code + '\n}).call(window,window.__m,window.__m.exports,undefined,undefined);');
-      var ex = window.__m.exports;
-      if (ok()) return;
-      if (ex && ex.createClient) { window.supabase = ex; return; }
-      if (ex && ex.default && ex.default.createClient) { window.supabase = ex.default; return; }
-      throw new Error('库内容无效 len=' + code.length + ' head=' + code.slice(0, 50).replace(/\s+/g, ' ') + (errs.length ? ' err=' + errs[0] : ''));
-    } finally { window.removeEventListener('error', onerr); }
-  }
-  function fetchOne(u) {
-    return new Promise(function (res, rej) {
-      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 25000);
-      fetch(u, ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
-        .then(function (txt) { clearTimeout(t); if (txt.indexOf('createClient') < 0 || txt.length < 20000) throw new Error('bad body'); res({ text: txt }); }, function (e) { clearTimeout(t); rej(e); });
-    });
-  }
-  function scriptOne(u) {
-    return new Promise(function (res, rej) {
-      var el = document.createElement('script'), t = setTimeout(function () { rej(new Error('timeout')); }, 25000);
-      el.src = u; el.async = true;
-      el.onload = function () { clearTimeout(t); if (window.supabase && window.supabase.createClient) res({ global: true }); else rej(new Error('no global')); };
-      el.onerror = function () { clearTimeout(t); rej(new Error('script error')); };
-      (document.head || document.documentElement).appendChild(el);
-    });
-  }
-  function importOne(u) {
-    return new Promise(function (res, rej) {
-      var t = setTimeout(function () { rej(new Error('timeout')); }, 30000);
-      try {
-        import(u).then(function (m) {
-          clearTimeout(t); var c = m.createClient || (m.default && m.default.createClient);
-          if (!c) throw new Error('no createClient'); res({ create: c });
-        }).catch(function (e) { clearTimeout(t); rej(e); });
-      } catch (e) { clearTimeout(t); rej(e); }
-    });
-  }
-  var won = false;
-  function race() {
-    var jobs = [];
-    TXT.forEach(function (u, i) { jobs.push({ u: u, d: i * 120, f: function (x) { return fetchOne(x).then(function (r) { if (won) throw new Error('skip'); run(r.text); return r; }); } }); });
-    TXT.slice(0, 5).forEach(function (u, i) { jobs.push({ u: u, d: 200 + i * 300, f: scriptOne }); });
-    ESM.forEach(function (u, i) { jobs.push({ u: u, d: 300 + i * 400, f: importOne }); });
-    return new Promise(function (res, rej) {
-      var left = jobs.length;
-      jobs.forEach(function (j) {
-        setTimeout(function () {
-          if (won) return;
-          j.f(j.u).then(function (r) { if (won) return; won = true; res(r); }, function (e) {
-            if (!won && !(e && e.message === 'skip')) ERR.push(host(j.u) + ': ' + ((e && e.message) || e));
-            if (--left === 0 && !won) rej(new Error('all failed'));
-          });
-        }, j.d);
-      });
-    });
-  }
-  var cached = null; try { cached = localStorage.getItem(KEY); } catch (e) {}
-  if (cached) {
-    try { run(cached); window.__lib = Promise.resolve(); return; } catch (e) { try { localStorage.removeItem(KEY); } catch (x) {} }
-  }
-  window.__lib = race().then(function (r) {
-    if (r.text) { try { localStorage.setItem(KEY, r.text); } catch (e) {} }
-    else if (r.create) window.supabase = { createClient: r.create };
-  });
-})();
-</script>
+<link rel="manifest" href="manifest.webmanifest">
+<script src="vendor/supabase-2.49.10.js"></script>
+<script src="outbox.js"></script>
 </head>
 <body>
 
@@ -398,7 +305,7 @@
         <input id="reg-name" type="text" placeholder="昵称" required>
         <button type="submit">注册</button>
       </form>
-      <div id="auth-msg" class="auth-message"></div>
+      <div id="auth-msg" role="status" class="auth-message"></div>
       <div class="build">build 3.0</div>
     </div>
   </div>
@@ -444,7 +351,7 @@
 
   <div id="chat-view" class="chat-view">
     <header>
-      <button id="chat-back" type="button" class="icon-btn"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+      <button id="chat-back" aria-label="返回" type="button" class="icon-btn"><svg class="ic" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
       <div id="chat-title"></div>
       <div class="call-btns">
         <button id="btn-voice-call" type="button" class="icon-btn" title="语音通话"><svg class="ic" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg></button>
@@ -453,7 +360,7 @@
     </header>
     <div id="chat-messages"></div>
     <div id="emoji-panel">
-      <span>😀</span><span>😂</span><span>🥹</span><span>😍</span><span>😊</span><span>😎</span><span>🥺</span><span>😭</span><span>😡</span><span>👍</span><span>🙏</span><span>❤️</span><span>🎉</span><span>🔥</span><span>✨</span><span>👀</span><span>🤔</span><span>👋</span><span>💔</span><span>🐶</span><span>🍔</span><span>🌙</span>
+      <button type="button">😀</button><button type="button">😂</button><button type="button">🥹</button><button type="button">😍</button><button type="button">😊</button><button type="button">😎</button><button type="button">🥺</button><button type="button">😭</button><button type="button">😡</button><button type="button">👍</button><button type="button">🙏</button><button type="button">❤️</button><button type="button">🎉</button><button type="button">🔥</button><button type="button">✨</button><button type="button">👀</button><button type="button">🤔</button><button type="button">👋</button><button type="button">💔</button><button type="button">🐶</button><button type="button">🍔</button><button type="button">🌙</button>
     </div>
     <div id="chat-input-bar">
       <button id="btn-emoji" type="button" class="icon-btn" title="表情"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.6"/></svg></button>
@@ -461,7 +368,7 @@
       <button id="btn-audio-toggle" type="button" class="icon-btn" title="切换语音"><svg class="ic i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg><svg class="ic i-kbd" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="11" rx="3"/><path d="M7 10.5h.01M10.5 10.5h.01M14 10.5h.01M17 10.5h.01M8 14h8"/></svg></button>
       <div id="chat-input-wrapper">
         <input type="text" id="chat-input" placeholder="说点什么…" autocomplete="off" enterkeyhint="send">
-        <div id="btn-audio" role="button">按住 说话</div>
+        <button type="button" id="btn-audio">按住 说话</button>
       </div>
       <button id="btn-send" type="button" title="发送"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></svg></button>
     </div>
@@ -478,7 +385,7 @@
 <div id="lightbox"><img id="lightbox-img" alt=""></div>
 
 <div id="call-ui">
-  <video id="remote-video" autoplay playsinline></video>
+  <video id="remote-video" muted autoplay playsinline></video>
   <video id="local-video" autoplay playsinline muted></video>
   <audio id="remote-audio" autoplay playsinline></audio>
   <div class="call-info"><div id="call-avatar" class="call-avatar"></div><div id="call-name"></div><div id="call-status"></div></div>
@@ -496,8 +403,8 @@
     <div class="nm" id="incoming-name"></div>
     <div class="hint" id="incoming-type">邀请你通话…</div>
     <div class="row">
-      <div class="col"><button id="btn-decline" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg></button><div class="lbl">拒绝</div></div>
-      <div class="col"><button id="btn-answer" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg></button><div class="lbl">接听</div></div>
+      <div class="col"><button id="btn-decline" aria-label="拒绝" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg></button><div class="lbl">拒绝</div></div>
+      <div class="col"><button id="btn-answer" aria-label="接听" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg></button><div class="lbl">接听</div></div>
     </div>
   </div>
 </div>
@@ -521,12 +428,20 @@ const PAGE = 40;
 const $ = id => document.getElementById(id);
 const now = () => Date.now();
 const ts = m => Date.parse(m.created_at) || 0;
+const compareMessages = (a, b) => {
+  const time = ts(a) - ts(b);
+  if (!time) {
+    const fraction = t => Number('0.' + (t.match(/\.(\d+)/)?.[1] || '0'));
+    const subsecond = fraction(a.created_at) - fraction(b.created_at);
+    if (subsecond) return subsecond;
+  }
+  return time || a.id.localeCompare(b.id);
+};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uuid = () => (window.crypto && crypto.randomUUID && window.isSecureContext) ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 const pad2 = n => String(n).padStart(2, '0');
 const fmtDur = s => pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
-const isTemp = id => S.out.has(id);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -640,20 +555,6 @@ const SFX = (function () {
   };
 })();
 
-/* 给“添加到主屏幕”用：在页面里直接生成 manifest（不需要单独的文件），图标内嵌 */
-const ICON_DATA = (document.querySelector('link[rel=apple-touch-icon]') || {}).href || '';
-function setupManifest() {
-  try {
-    const base = location.href.split('#')[0].split('?')[0], dir = base.replace(/[^/]*$/, '');
-    const abs = f => new URL(f, base).href;
-    const icons = [{ src: ICON_DATA, sizes: '180x180', type: 'image/png', purpose: 'any' }, { src: abs('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: abs('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: abs('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
-    const m = { name: 'Chatter', short_name: 'Chatter', description: '絮语 · 即时聊天、语音与视频通话', lang: 'zh-CN', start_url: base, scope: dir, display: 'standalone', orientation: 'portrait', background_color: '#12101c', theme_color: '#6c5ce7', icons };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
-    let l = document.querySelector('link[rel=manifest]'); if (!l) { l = document.createElement('link'); l.rel = 'manifest'; document.head.appendChild(l); }
-    l.href = url;
-  } catch (e) { logErr('manifest', e); }
-}
-
 /* ================= 状态 ================= */
 const S = {
   uid: null, started: false, me: null, token: null,
@@ -666,12 +567,14 @@ const S = {
 };
 let sb = null;
 const ME = () => S.me && S.me.account_id;
-const peerName = a => (S.profiles[a] && S.profiles[a].nickname) || a;
+const peerName = a => a?.startsWith('g:') ? '群聊' : (S.profiles[a] && S.profiles[a].nickname) || a;
 const avatarOf = a => (S.profiles[a] && S.profiles[a].avatar_url) || '';
 const isOnline = a => S.online.has(a);
 const convOf = k => S.convs.find(c => c.convKey === k);
 
 /* ================= 本地缓存（秒开的关键）================= */
+let sessionGeneration = 0, chatGeneration = 0;
+const visibleChat = key => key === S.conv && !document.hidden;
 const ck = u => 'ch2:' + u, mk = (u, c) => 'ch2m:' + u + ':' + c;
 let saveT = 0, saveMT = 0;
 function saveCache() {
@@ -692,13 +595,6 @@ function saveMsgsNow() {
   LS.set('ch2midx:' + S.uid, idx);
 }
 function saveMsgsSoon() { clearTimeout(saveMT); saveMT = setTimeout(saveMsgsNow, 700); }
-function peekUid() {
-  try {
-    const raw = localStorage.getItem('sb-' + PROJECT_REF + '-auth-token'); if (!raw) return null;
-    const j = JSON.parse(raw); return (j && j.user && j.user.id) || (j && j.currentSession && j.currentSession.user && j.currentSession.user.id) || null;
-  } catch (e) { return null; }
-}
-
 /* ================= 渲染调度（合并同一帧内的多次刷新）================= */
 const dirty = {}; let rafId = 0;
 function sched(k) { dirty[k] = true; if (!rafId) rafId = requestAnimationFrame(flush); }
@@ -710,7 +606,7 @@ function flush() {
   if (dirty.title) { dirty.title = false; renderChatTitle(); }
 }
 function updateTitle() {
-  let n = 0; S.convs.forEach(c => { if (c.convKey !== S.conv) n += c.unread || 0; });
+  let n = 0; S.convs.forEach(c => { if (!visibleChat(c.convKey)) n += c.unread || 0; });
   document.title = (n ? '(' + (n > 99 ? '99+' : n) + ') ' : '') + 'Chatter';
 }
 function showApp() { $('auth-view').classList.remove('active'); $('app-view').classList.add('active'); }
@@ -741,10 +637,10 @@ function renderList() {
   const el = $('conv-list');
   if (!S.convs.length) { el.innerHTML = emptyHTML(S.me ? '还没有会话<br>去通讯录找个好友，说点什么' : '加载中…'); return; }
   el.innerHTML = S.convs.map(c => {
-    const name = peerName(c.peer_acc), un = c.convKey === S.conv ? 0 : (c.unread || 0);
-    return '<div class="conv-item" data-key="' + esc(c.convKey) + '" data-peer="' + esc(c.peer_acc) + '">' + avatarHTML(name, avatarOf(c.peer_acc), isOnline(c.peer_acc), c.peer_acc) +
+    const name = peerName(c.peer_acc), un = visibleChat(c.convKey) ? 0 : (c.unread || 0);
+    return '<button type="button" class="conv-item" data-key="' + esc(c.convKey) + '" data-peer="' + esc(c.peer_acc) + '">' + avatarHTML(name, avatarOf(c.peer_acc), isOnline(c.peer_acc), c.peer_acc) +
       '<div class="conv-main"><div class="conv-top"><span class="conv-name">' + esc(name) + '</span><span class="conv-time">' + fmtTime(c.last_ts) + '</span></div>' +
-      '<div class="conv-sub"><span class="preview">' + esc(c.last_body || '开始聊天吧') + '</span>' + (un ? '<span class="badge">' + (un > 99 ? '99+' : un) + '</span>' : '') + '</div></div></div>';
+      '<div class="conv-sub"><span class="preview">' + esc(c.last_body || '开始聊天吧') + '</span>' + (un ? '<span class="badge">' + (un > 99 ? '99+' : un) + '</span>' : '') + '</div></div></button>';
   }).join('');
 }
 function renderContacts() {
@@ -764,6 +660,10 @@ function renderRequests() {
 }
 function renderChatTitle() {
   if (!S.peer) return;
+  const group = S.peer.startsWith('g:');
+  $('btn-voice-call').hidden = $('btn-video-call').hidden = group;
+  $('btn-voice-call').style.display = $('btn-video-call').style.display = group ? 'none' : '';
+  if (group) { $('chat-title').textContent = '群聊'; return; }
   const on = isOnline(S.peer);
   $('chat-title').innerHTML = '<span>' + esc(peerName(S.peer)) + '</span><span class="sub' + (on ? ' on' : '') + '"><i></i>' + (on ? '在线' : '离线') + '</span>';
 }
@@ -778,7 +678,7 @@ function renderEnv() {
   ok(!iosAppWebview(), iosAppWebview() ? 'iOS App 内置浏览器：录音/通话已禁用以防闪退，请用 Safari 打开' : '非 iOS App 内置浏览器');
   ok(!inapp, inapp ? '内置浏览器（常不支持通话/录音，请用 Safari / Chrome 打开）' : '非内置浏览器');
   ok(S.rt.db, '实时消息通道');
-  ok(S.rt.user, '快速通道 / 通话信令');
+  ok(S.rt.user, '通话信令');
   $('diag').textContent = L.join('\n');
   $('errlog').textContent = LOG.join('\n') || '（暂无错误）';
 }
@@ -786,26 +686,30 @@ function renderEnv() {
 /* ================= 会话 / 消息数据 ================= */
 function touchConv(key, preview, t, inc) {
   let c = convOf(key);
-  if (c) { c.last_body = preview; c.last_ts = t; if (inc && key !== S.conv) c.unread = (c.unread || 0) + 1; }
+  if (c) { if (!c.last_ts || Date.parse(t) >= Date.parse(c.last_ts)) { c.last_body = preview; c.last_ts = t; } if (inc && !visibleChat(key)) c.unread = (c.unread || 0) + 1; }
   else {
     const peer = peerOf(key, ME());
-    S.convs.push({ convKey: key, peer_acc: peer, last_body: preview, last_ts: t, last_read_ts: null, unread: inc && key !== S.conv ? 1 : 0 });
+    S.convs.push({ convKey: key, peer_acc: peer, last_body: preview, last_ts: t, last_read_ts: null, unread: inc && !visibleChat(key) ? 1 : 0 });
     if (!S.profiles[peer]) fetchProfile(peer);
   }
   S.convs.sort((a, b) => Date.parse(b.last_ts || 0) - Date.parse(a.last_ts || 0));
   sched('list'); saveCache();
 }
 async function fetchProfile(acc) {
-  if (!sb || S.profiles[acc]) return;
+  if (!sb || S.profiles[acc] || acc?.startsWith('g:')) return;
+  const gen = sessionGeneration;
   const { data } = await sb.from('profiles').select('account_id,nickname,avatar_url').eq('account_id', acc).maybeSingle();
-  if (data) { S.profiles[acc] = data; sched('list'); sched('contacts'); sched('title'); saveCache(); }
+  if (data && gen === sessionGeneration) { S.profiles[acc] = data; sched('list'); sched('contacts'); sched('title'); saveCache(); }
 }
 let readT = {};
 function markReadSoon(key) {
+  if (!visibleChat(key)) return;
+  const uid = S.uid;
   const c = convOf(key); if (c) { c.unread = 0; c.last_read_ts = new Date().toISOString(); sched('list'); }
   clearTimeout(readT[key]);
   readT[key] = setTimeout(() => {
-    if (!sb || !S.me) return;
+    delete readT[key];
+    if (!sb || !S.me || S.uid !== uid) return;
     sb.from('conversations').update({ unread: 0, last_read_ts: new Date().toISOString() }).eq('owner_acc', ME()).eq('conv_key', key).then(r => { if (r && r.error) logErr('markRead', r.error); });
   }, 250);
   saveCache();
@@ -813,7 +717,7 @@ function markReadSoon(key) {
 function upsertConvRow(r) {
   const key = r.conv_key; if (!key) return;
   const n = { convKey: key, peer_acc: r.peer_acc || peerOf(key, ME()), last_body: r.last_body, last_ts: r.last_ts, last_read_ts: r.last_read_ts, unread: r.unread || 0 };
-  if (key === S.conv) { if (n.unread > 0) markReadSoon(key); n.unread = 0; }
+  if (visibleChat(key)) { if (n.unread > 0) markReadSoon(key); n.unread = 0; }
   const c = convOf(key);
   if (c) Object.assign(c, n); else S.convs.push(n);
   S.convs.sort((a, b) => Date.parse(b.last_ts || 0) - Date.parse(a.last_ts || 0));
@@ -824,14 +728,14 @@ function applyBoot(b) {
   S.me = b.me; S.profiles[b.me.account_id] = b.me;
   S.friends = (b.friends || []).map(p => { S.profiles[p.account_id] = p; return p.account_id; });
   (b.peers || []).forEach(p => { S.profiles[p.account_id] = p; });
-  S.convs = (b.convs || []).map(c => ({ convKey: c.conv_key, peer_acc: c.peer_acc, last_body: c.last_body, last_ts: c.last_ts, last_read_ts: c.last_read_ts, unread: c.conv_key === S.conv ? 0 : (c.unread || 0) }));
+  S.convs = (b.convs || []).map(c => ({ convKey: c.conv_key, peer_acc: c.peer_acc, last_body: c.last_body, last_ts: c.last_ts, last_read_ts: c.last_read_ts, unread: visibleChat(c.conv_key) ? 0 : (c.unread || 0) }));
   S.requests = b.requests || [];
   saveCache(); renderMe(); sched('list'); sched('contacts'); sched('reqs'); sched('title');
 }
 async function bootstrap() {
   const { data, error } = await sb.rpc('bootstrap');
   if (error) {
-    if (error.code === 'PGRST202' || /bootstrap/i.test(error.message || '')) throw new Error('数据库脚本还没更新：请先在 Supabase 执行最新的 setup.sql');
+    if (error.code === 'PGRST202') throw new Error('服务配置暂不可用，请联系管理员');
     throw error;
   }
   return data;
@@ -843,24 +747,66 @@ async function ensureProfile(user) {
 }
 async function resync() {
   if (S.syncing || !sb || !S.me) return;
+  const gen = sessionGeneration;
   S.syncing = true;
-  try { const b = await bootstrap(); if (b) applyBoot(b); if (S.conv) await syncChat(); }
+  try { const b = await bootstrap(); if (gen !== sessionGeneration) return; if (b) applyBoot(b); if (S.conv) await syncChat(); }
   catch (e) { logErr('resync', e); }
-  finally { S.syncing = false; }
+  finally { if (gen === sessionGeneration) S.syncing = false; }
 }
 
 /* ---- 聊天窗口 DOM（增量更新，不整页重绘）---- */
+let openChanges = null;
 let audioEl = null, playingId = null;
+const mediaURLs = new Map();
+function releaseMedia(id) {
+  const entry = mediaURLs.get(id);
+  if (entry?.url) URL.revokeObjectURL(entry.url);
+  mediaURLs.delete(id);
+}
+async function mediaURL(m) {
+  if (!m._blob && !m.body.startsWith('dm:')) return m.body;
+  let entry = mediaURLs.get(m.id);
+  if (!entry) {
+    entry = {};
+    mediaURLs.set(m.id, entry);
+    entry.ready = (async () => {
+      let blob = m._blob;
+      if (!blob) {
+        const path = m.from_acc + '/' + m.id;
+        if (m.body !== 'dm:' + path) throw new Error('附件路径不匹配');
+        const { data, error } = await sb.storage.from('chatter-dm').download(path);
+        if (error) throw error;
+        blob = data;
+      }
+      if (mediaURLs.get(m.id) !== entry) return '';
+      entry.url = URL.createObjectURL(blob);
+      return entry.url;
+    })().catch(e => { if (mediaURLs.get(m.id) === entry) releaseMedia(m.id); throw e; });
+  }
+  return entry.ready;
+}
+function loadImages(container) {
+  for (const image of container.querySelectorAll('img[data-media]')) {
+    image.removeAttribute('data-media');
+    const m = S.msgs.find(x => x.id === image.closest('.msg').dataset.id);
+    if (!m) continue;
+    mediaURL(m).then(url => { if (url && image.isConnected) image.src = url; })
+      .catch(() => { image.alt = '图片加载失败，点击重试'; image.dataset.failed = '1'; });
+  }
+}
 function msgHTML(m) {
   const mine = m.from_acc === ME(); let body;
   switch (m.type) {
     case 'recalled': body = '<div class="bubble recalled">' + (mine ? '你撤回了一条消息' : '对方撤回了一条消息') + '</div>'; break;
-    case 'image': body = '<div class="bubble img"><img src="' + esc(m.body) + '" alt=""></div>'; break;
+    case 'image': body = '<div class="bubble img"><img data-media alt="聊天图片"></div>'; break;
     case 'voice': { const d = Math.max(1, m.dur || 1); body = '<div class="bubble voice' + (playingId === m.id ? ' playing' : '') + '" data-url="' + esc(m.body) + '" style="min-width:' + Math.min(200, 96 + d * 6) + 'px"><span class="vp"></span><span class="vw"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="vd">' + d + '″</span></div>'; break; }
     case 'call': body = '<div class="bubble call">' + (m.body === 'video' ? '<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><rect x="3" y="6.5" width="12.5" height="11" rx="3"/><path d="m15.5 11 5-3v8l-5-3z"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M5.2 4h3.3l1.6 4.2-2 1.4a11 11 0 0 0 5.3 5.3l1.4-2 4.2 1.6v3.3a1.8 1.8 0 0 1-1.9 1.8C10.8 19.2 4.8 13.2 3.4 5.9A1.8 1.8 0 0 1 5.2 4z"/></svg>') + (m.dur > 0 ? '通话时长 ' + fmtDur(m.dur) : '未接通') + '</div>'; break;
+    case 'sticker': body = '<div class="bubble img"><img data-media alt="表情"></div>'; break;
+    case 'video': body = '<div class="bubble">[视频，请在支持视频的客户端查看]</div>'; break;
+    case 'file': body = '<div class="bubble">[文件，请在支持附件的客户端查看]</div>'; break;
     default: body = '<div class="bubble">' + esc(m.body || '') + '</div>';
   }
-  const st = m._st === 'sending' ? '<span class="st sending"></span>' : m._st === 'failed' ? '<span class="st failed" data-retry="1">!</span>' : '';
+  const st = m._st === 'sending' ? '<span class="st sending"></span>' : m._st === 'failed' ? '<button type="button" class="st failed" data-retry="1" aria-label="重新发送">!</button>' : '';
   return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '" data-id="' + esc(m.id) + '" data-mine="' + mine + '">' +
     (mine ? '' : avatarHTML(peerName(m.from_acc), avatarOf(m.from_acc), false, m.from_acc)) +
     '<div class="msg-body"><div class="row">' + (mine ? st : '') + body + '</div><div class="msg-time">' + fmtTime(m.created_at) + '</div></div></div>';
@@ -868,11 +814,13 @@ function msgHTML(m) {
 function chatRender(stick) {
   const b = $('chat-messages');
   b.innerHTML = S.msgs.length ? S.msgs.map(msgHTML).join('') : '<div class="empty">' + EMPTY_SVG + '还没有消息，打个招呼吧</div>';
+  loadImages(b);
   if (stick) b.scrollTop = b.scrollHeight;
 }
 function chatAppend(m, force) {
   const b = $('chat-messages'), e = b.querySelector('.empty'); if (e) e.remove();
   b.insertAdjacentHTML('beforeend', msgHTML(m));
+  loadImages(b.lastElementChild);
   if (force || S.stick) b.scrollTop = b.scrollHeight;
 }
 function msgElOf(id) { return $('chat-messages').querySelector('.msg[data-id="' + id + '"]'); }
@@ -880,21 +828,30 @@ function chatReplace(m) {
   const el = msgElOf(m.id);
   if (!el) { chatRender(S.stick); return; }
   el.outerHTML = msgHTML(m);
+  loadImages(msgElOf(m.id));
 }
 function patchMsg(id, p) {
   const i = S.msgs.findIndex(x => x.id === id); if (i < 0) return null;
+  if (p.type === 'recalled') releaseMedia(id);
   Object.assign(S.msgs[i], p); chatReplace(S.msgs[i]); return S.msgs[i];
 }
 function upsertMsg(m) {
+  openChanges?.add(m.id);
+  if (m.type === 'recalled') {
+    releaseMedia(m.id);
+    if (playingId === m.id) stopAudio();
+    if ($('lightbox-img').dataset.id === m.id) $('lightbox').click();
+  }
+  if (!m._st && S.out.delete(m.id)) outbox.remove(S.uid, m.id).catch(e => logErr('outbox', e));
   const i = S.msgs.findIndex(x => x.id === m.id);
   if (i > -1) {
     const o = S.msgs[i];
     if (o.type === m.type && o.body === m.body && o.dur === m.dur && !o._st) { o.created_at = m.created_at; return; }
-    S.msgs[i] = Object.assign({}, m); S.out.delete(m.id); chatReplace(S.msgs[i]); saveMsgsSoon(); return;
+    S.msgs[i] = Object.assign({}, m); chatReplace(S.msgs[i]); saveMsgsSoon(); return;
   }
   const last = S.msgs[S.msgs.length - 1];
   S.msgs.push(m);
-  if (last && ts(m) < ts(last)) { S.msgs.sort((a, b) => ts(a) - ts(b)); chatRender(S.stick); } else chatAppend(m);
+  if (last && compareMessages(m, last) < 0) { S.msgs.sort(compareMessages); chatRender(S.stick); } else chatAppend(m);
   saveMsgsSoon();
 }
 
@@ -905,7 +862,7 @@ function onIncoming(m) {
   const open = S.conv === m.conv;
   if (first && m.type !== 'call') SFX.recv(open);
   if (open) { upsertMsg(m); if (first) markReadSoon(m.conv); }
-  touchConv(m.conv, previewOf(m), m.created_at, first && !open && m.type !== 'call');
+  touchConv(m.conv, previewOf(m), m.created_at, first && !visibleChat(m.conv) && m.type !== 'call');
   if (!S.profiles[m.from_acc]) fetchProfile(m.from_acc);
 }
 function onDbMsg(row, kind) {
@@ -913,79 +870,67 @@ function onDbMsg(row, kind) {
   if (kind === 'ins') { if (m.from_acc !== ME()) onIncoming(m); }
   else if (S.conv === m.conv) upsertMsg(m);
 }
-function onFastMsg(p) {
-  try {
-    if (!p || typeof p !== 'object') return;
-    const me = ME();
-    if (p.to !== me || typeof p.from !== 'string' || !S.friends.includes(p.from)) return;
-    if (typeof p.id !== 'string' || p.conv !== convKeyOf(p.from, p.to)) return;
-    if (['text', 'image', 'voice'].indexOf(p.type) < 0) return;
-    let body = typeof p.body === 'string' ? p.body : '';
-    if (p.type === 'text') body = body.slice(0, 5000);
-    else if (body.indexOf(SUPABASE_URL + '/storage/') !== 0) return;   // 图片/语音只接受本项目存储的地址
-    onIncoming({ id: p.id, conv: p.conv, from_acc: p.from, to_acc: me, type: p.type, body, dur: p.dur | 0 || null, created_at: new Date().toISOString() });
-  } catch (e) { logErr('fast', e); }
-}
-function onFastRecall(p) {
-  if (!p || typeof p.id !== 'string' || !S.friends.includes(p.from)) return;
-  const m = S.msgs.find(x => x.id === p.id);
-  if (m && m.from_acc === p.from && m.type !== 'recalled') patchMsg(p.id, { type: 'recalled', body: '' });
-}
-
 /* ---- 发送 ---- */
-async function bcast(topic, event, payload) {
-  if (!S.token) return false;
-  try {
-    const r = await fetch(SUPABASE_URL + '/realtime/v1/api/broadcast', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + S.token },
-      body: JSON.stringify({ messages: [{ topic, event, payload, private: true }] })
-    });
-    if (!r.ok) { logErr('bcast', event + ' HTTP ' + r.status); return false; }
-    return true;
-  } catch (e) { logErr('bcast', e); return false; }
-}
 function newMsg(type, body, dur, extra) {
   return Object.assign({ id: uuid(), conv: S.conv, from_acc: ME(), to_acc: S.peer, type, body, dur: dur || null, created_at: new Date().toISOString(), _st: 'sending' }, extra || {});
 }
 function addLocal(m) {
-  S.out.set(m.id, m); S.msgs.push(m); chatAppend(m, true);
+  S.out.set(m.id, m);
+  if (S.conv === m.conv) { S.msgs.push(m); chatAppend(m, true); }
   touchConv(m.conv, previewOf(m), m.created_at, false);
   deliver(m); SFX.send();
 }
-async function upload(blob, ext, ct) {
-  const path = ME() + '/' + now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + ext;
-  const { error } = await sb.storage.from('chat-media').upload(path, blob, { contentType: ct, cacheControl: '31536000' });
-  if (error) throw error;
-  return sb.storage.from('chat-media').getPublicUrl(path).data.publicUrl;
-}
 async function deliver(m) {
-  const id = m.id;
+  const uid = S.uid, gen = sessionGeneration, id = m.id;
   try {
-    if (m._blob) {
-      const old = m.body, url = await upload(m._blob, m._ext, m._ct);
-      m.body = url; patchMsg(id, { body: url }); try { URL.revokeObjectURL(old); } catch (e) {}
+    await outbox.save(uid, m);
+    if (gen !== sessionGeneration) return;
+    if (m._blob && !m.body.startsWith('dm:')) {
+      const path = m.from_acc + '/' + id;
+      const { error } = await sb.storage.from('chatter-dm').upload(path, m._blob, { contentType: m._ct, cacheControl: '0' });
+      // Stable object names allow recovery if the previous response was lost.
+      if (error && error.status !== 409 && error.statusCode !== '409' &&
+          !['Duplicate', 'ResourceAlreadyExists'].includes(error.error || error.code) &&
+          error.message !== 'The resource already exists') throw error;
+      if (gen !== sessionGeneration) return;
+      m.body = 'dm:' + path;
+      await outbox.save(uid, m);
     }
-    if (S.rt.user && m.type !== 'call') bcast('u:' + m.to_acc, 'm', { id: m.id, conv: m.conv, from: m.from_acc, to: m.to_acc, type: m.type, body: m.body, dur: m.dur });
-    const row = { id: m.id, conv_key: m.conv, from_acc: m.from_acc, to_acc: m.to_acc, type: m.type, body: m.body, dur: m.dur };
-    const { data, error } = await sb.from('messages').insert(row).select('created_at').single();
-    if (error && error.code !== '23505') throw error;
-    S.out.delete(id); delete m._blob;
-    const t = data ? data.created_at : m.created_at;
-    patchMsg(id, { _st: '', created_at: t, _blob: undefined });
-    touchConv(m.conv, previewOf(m), t, false);
-    saveMsgsSoon();
+    if (gen !== sessionGeneration) return;
+    const row = { id, conv_key: m.conv, from_acc: m.from_acc, to_acc: m.to_acc, type: m.type, body: m.body, dur: m.dur };
+    let { data, error } = await sb.from('messages').insert(row).select('*').single();
+    if (gen !== sessionGeneration) return;
+    if (error?.code === '23505') ({ data, error } = await sb.from('messages').select('*').eq('id', id).single());
+    if (error || !data || data.from_acc !== m.from_acc || data.conv_key !== m.conv) throw error || new Error('无法确认发送结果');
+    if (gen !== sessionGeneration) return;
+    const confirmed = rowToMsg(data);
+    S.out.delete(id);
+    if (S.conv === m.conv) upsertMsg(confirmed);
+    touchConv(m.conv, previewOf(confirmed), confirmed.created_at, false);
+    await outbox.remove(uid, id).catch(e => logErr('outbox', e));
   } catch (e) {
+    if (gen !== sessionGeneration || !S.out.has(id)) return;
     logErr('send', e);
     m._st = 'failed'; patchMsg(id, { _st: 'failed' });
-    toast(e && e.code === '42501' ? '发送失败：对方不是你的好友' : '发送失败，点消息左边的 ! 重试');
+    toast('发送失败，点消息旁的重试按钮');
+  }
+}
+async function restoreOutbox(uid, gen) {
+  const records = await outbox.list(uid);
+  if (gen !== sessionGeneration) return;
+  for (const { message: m } of records) {
+    if (S.out.has(m.id)) continue;
+    m._st = 'failed';
+    S.out.set(m.id, m);
+    if (S.conv === m.conv && !S.msgs.some(x => x.id === m.id)) upsertMsg(m);
   }
 }
 function sendText() {
   const input = $('chat-input'), v = input.value.trim();
   if (!v || !S.conv) return;
-  input.value = '';
-  addLocal(newMsg('text', v.slice(0, 5000)));
+  if (Array.from(v).length > 5000) { toast('消息超过 5000 字，请分开发送'); return; }
+  input.value = ''; saveDraft();
+  addLocal(newMsg('text', v));
 }
 async function compressImage(file) {
   try {
@@ -1001,12 +946,15 @@ async function compressImage(file) {
 async function sendImage(file) {
   if (!file || !S.conv || !/^image\//.test(file.type)) return;
   if (file.size > 20 * 1024 * 1024) { toast('图片太大了（超过 20MB）'); return; }
+  const gen = sessionGeneration, m = newMsg('image', '');
   const c = await compressImage(file);
-  addLocal(newMsg('image', URL.createObjectURL(c.blob), null, { _blob: c.blob, _ext: c.ext, _ct: c.ct }));
+  if (gen !== sessionGeneration) return;
+  Object.assign(m, { _blob: c.blob, _ct: c.ct });
+  addLocal(m);
 }
 function sendVoice(blob, dur) {
   if (!S.conv) return;
-  addLocal(newMsg('voice', URL.createObjectURL(blob), dur, { _blob: blob, _ext: 'wav', _ct: 'audio/wav' }));
+  addLocal(newMsg('voice', '', dur, { _blob: blob, _ct: 'audio/wav' }));
 }
 function retryMsg(id) {
   const m = S.out.get(id); if (!m || m._st !== 'failed') return;
@@ -1025,28 +973,32 @@ function closeMenu() { $('msg-menu-backdrop').classList.remove('active'); $('msg
 async function doRecall() {
   const id = menuId; closeMenu(); if (!id) return;
   const m = S.msgs.find(x => x.id === id);
-  if (!m || m.type === 'recalled' || now() - ts(m) > RECALL_MS) { toast('超过 2 分钟，无法撤回'); return; }
+  if (!m || m.from_acc !== ME() || m.type === 'recalled' || now() - ts(m) > RECALL_MS) { toast('超过 2 分钟，无法撤回'); return; }
   const prev = { type: m.type, body: m.body };
   patchMsg(id, { type: 'recalled', body: '' });
   const { data, error } = await sb.from('messages').update({ type: 'recalled', body: '' }).eq('id', id).select('id');
   if (error || !data || !data.length) { patchMsg(id, prev); toast('撤回失败：' + (error ? error.message : '已超时')); return; }
-  if (S.rt.user) bcast('u:' + m.to_acc, 'r', { id, from: ME(), conv: m.conv });
+
   saveMsgsSoon();
 }
 
 /* ---- 打开 / 关闭聊天 ---- */
 async function fetchMsgs(conv, before) {
-  let q = sb.from('messages').select('*').eq('conv_key', conv).order('created_at', { ascending: false }).limit(PAGE);
-  if (before) q = q.lt('created_at', before);
+  let q = sb.from('messages').select('*').eq('conv_key', conv)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE);
+  if (before) q = q.or('created_at.lt.' + before.created_at + ',and(created_at.eq.' + before.created_at + ',id.lt.' + before.id + ')');
   const { data, error } = await q; if (error) throw error;
   return (data || []).reverse().map(rowToMsg);
 }
 async function openConv(key, peer) {
   if (!S.me) return;
-  recAbort();
+  leaveChat();
+  const gen = chatGeneration;
   S.conv = key; S.peer = peer || peerOf(key, ME()); S.hasMore = true; S.stick = true;
+  const changedDuringOpen = new Set(); openChanges = changedDuringOpen;
   S.msgs = (LS.get(mk(S.uid, key), []) || []).slice();
   S.out.forEach(m => { if (m.conv === key && !S.msgs.some(x => x.id === m.id)) S.msgs.push(m); });
+  $('chat-input').value = LS.get('chDraft:' + S.uid + ':' + key, '');
   document.body.classList.add('chat-open');
   if (!S.hist) { try { history.pushState({ chat: 1 }, ''); S.hist = true; } catch (e) {} }
   $('emoji-panel').classList.remove('active');
@@ -1054,48 +1006,78 @@ async function openConv(key, peer) {
   markReadSoon(key);
   try {
     const rows = await fetchMsgs(key);
-    if (S.conv !== key) return;
-    const map = new Map(); rows.forEach(r => map.set(r.id, r));
-    S.msgs.forEach(m => { if (!map.has(m.id) && S.out.has(m.id)) map.set(m.id, m); });
-    S.msgs = Array.from(map.values()).sort((a, b) => ts(a) - ts(b));
+    if (gen !== chatGeneration) return;
+    const map = new Map(rows.map(r => [r.id, r]));
+    for (const r of rows) {
+      if (S.out.delete(r.id)) outbox.remove(S.uid, r.id).catch(e => logErr('outbox', e));
+    }
+    for (const m of S.msgs) {
+      if (S.out.has(m.id) || (changedDuringOpen.has(m.id) && !m._st)) map.set(m.id, m);
+    }
+    S.msgs = Array.from(map.values()).sort(compareMessages);
     S.hasMore = rows.length >= PAGE;
     chatRender(true); saveMsgsSoon();
-  } catch (e) { logErr('open', e); if (!S.msgs.length) $('chat-messages').innerHTML = '<div class="empty">加载失败，请检查网络后重新打开</div>'; }
+  } catch (e) { if (gen !== chatGeneration) return; logErr('open', e); if (!S.msgs.length) $('chat-messages').innerHTML = '<div class="empty">加载失败，请检查网络后重新打开</div>'; }
+  finally { if (openChanges === changedDuringOpen) openChanges = null; }
+}
+function saveDraft() {
+  if (!S.uid || !S.conv) return;
+  const key = 'chDraft:' + S.uid + ':' + S.conv, value = $('chat-input').value;
+  if (value) LS.set(key, value); else LS.del(key);
+}
+function leaveChat() {
+  chatGeneration++;
+  recAbort(); stopAudio();
+  saveDraft(); saveMsgsNow();
+  mediaURLs.forEach((_, id) => releaseMedia(id));
+  $('chat-input').value = '';
+  if ($('lightbox').classList.contains('active')) $('lightbox').click();
+  closeMenu();
+  S.loadingOlder = false;
 }
 function closeChat() {
-  recAbort(); stopAudio(); saveMsgsNow();
+  leaveChat();
   S.conv = null; S.peer = null; S.msgs = []; S.hist = false;
   document.body.classList.remove('chat-open'); $('emoji-panel').classList.remove('active'); closeMenu();
   sched('list');
 }
 async function syncChat() {
-  const conv = S.conv; if (!conv || !sb) return;
+  const conv = S.conv, gen = chatGeneration; if (!conv || !sb) return;
   try {
-    const rows = await fetchMsgs(conv); if (S.conv !== conv) return;
+    const rows = await fetchMsgs(conv); if (gen !== chatGeneration) return;
     rows.forEach(r => { if (r.from_acc !== ME() && !S.msgs.some(x => x.id === r.id)) onIncoming(r); else upsertMsg(r); });
   } catch (e) { logErr('syncChat', e); }
 }
 async function loadOlder() {
   if (S.loadingOlder || !S.hasMore || !S.conv || !S.msgs.length) return;
-  S.loadingOlder = true; const conv = S.conv;
+  S.loadingOlder = true; const conv = S.conv, gen = chatGeneration;
   try {
-    const rows = await fetchMsgs(conv, S.msgs[0].created_at); if (S.conv !== conv) return;
+    const first = S.msgs.find(m => !m._st); if (!first) return;
+    const rows = await fetchMsgs(conv, first); if (gen !== chatGeneration) return;
     const have = new Set(S.msgs.map(m => m.id)), add = rows.filter(r => !have.has(r.id));
     S.hasMore = rows.length >= PAGE;
     if (add.length) {
       const b = $('chat-messages'), h = b.scrollHeight, t = b.scrollTop;
-      S.msgs = add.concat(S.msgs); chatRender(false); b.scrollTop = b.scrollHeight - h + t;
+      S.msgs = add.concat(S.msgs);
+      b.insertAdjacentHTML('afterbegin', add.map(msgHTML).join(''));
+      loadImages(b); b.scrollTop = b.scrollHeight - h + t;
     }
-  } catch (e) { logErr('older', e); } finally { S.loadingOlder = false; }
+  } catch (e) { logErr('older', e); } finally { if (gen === chatGeneration) S.loadingOlder = false; }
 }
 
 /* ---- 语音播放 ---- */
 function stopAudio() { if (audioEl) { try { audioEl.pause(); } catch (e) {} audioEl = null; } const id = playingId; playingId = null; if (id) markPlaying(id, false); }
 function markPlaying(id, on) { const el = msgElOf(id); const v = el && el.querySelector('.voice'); if (v) v.classList.toggle('playing', on); }
-function togglePlay(id, url) {
+async function togglePlay(id) {
   if (playingId === id) { stopAudio(); return; }
   stopAudio();
-  const a = new Audio(); audioEl = a; playingId = id; a.preload = 'auto'; a.src = url; markPlaying(id, true);
+  const m = S.msgs.find(x => x.id === id); if (!m) return;
+  const a = new Audio(); audioEl = a; playingId = id;
+  try {
+    const url = await mediaURL(m);
+    if (audioEl !== a || !url) return;
+    a.preload = 'auto'; a.src = url; markPlaying(id, true);
+  } catch (e) { if (audioEl === a) { stopAudio(); toast('语音加载失败，请重试'); } return; }
   const end = () => { if (playingId === id) { playingId = null; audioEl = null; markPlaying(id, false); } };
   a.onended = end; a.onerror = () => { end(); toast('语音播放失败'); };
   const p = a.play(); if (p && p.catch) p.catch(() => { end(); toast('无法播放语音'); });
@@ -1188,9 +1170,13 @@ let searchT = 0;
 async function runSearch(q) {
   const el = $('search-results'); q = (q || '').trim();
   if (!q) { el.innerHTML = ''; return; }
-  const safe = q.replace(/[,%_\\()[\]*]/g, ''); if (!safe) { el.innerHTML = ''; return; }
+  const term = q.replace(/[\\%_]/g, '\\$&');
+  const pattern = '"' + ('%' + term + '%').replace(/["\\]/g, '\\$&') + '"';
   el.innerHTML = '<div class="empty">搜索中…</div>';
-  const { data, error } = await sb.from('profiles').select('account_id,nickname,avatar_url').or('account_id.ilike.%' + safe + '%,nickname.ilike.%' + safe + '%').neq('account_id', ME()).limit(20);
+  const uid = S.uid;
+  const { data, error } = await sb.from('profiles').select('account_id,nickname,avatar_url')
+    .or('account_id.ilike.' + pattern + ',nickname.ilike.' + pattern).neq('account_id', ME()).limit(20);
+  if (S.uid !== uid) return;
   if ($('search-input').value.trim() !== q) return;
   if (error) { el.innerHTML = '<div class="empty">搜索失败：' + esc(error.message) + '</div>'; return; }
   if (!data.length) { el.innerHTML = '<div class="empty">没有找到匹配用户</div>'; return; }
@@ -1201,26 +1187,35 @@ async function runSearch(q) {
 }
 async function addFriend(btn) {
   btn.disabled = true;
+  const gen = sessionGeneration;
   const { data, error } = await sb.rpc('send_friend_request', { p_to: btn.dataset.acc });
+  if (gen !== sessionGeneration) return;
   if (error) { btn.disabled = false; toast('发送失败：' + error.message); return; }
   if (data === 'ok' || data === 'exists') { btn.textContent = '已发送'; if (data === 'exists') toast('请求已发送过，等待对方处理'); }
   else if (data === 'friends' || data === 'accepted') { btn.textContent = '已是好友'; resync(); }
   else { btn.disabled = false; toast('无法发送（' + data + '）'); }
 }
 async function acceptRequest(id) {
+  const gen = sessionGeneration;
   const { error } = await sb.rpc('accept_friend_request', { p_req_id: String(id) });
+  if (gen !== sessionGeneration) return;
   if (error) { toast('接受失败：' + error.message); return; }
   S.requests = S.requests.filter(r => String(r.id) !== String(id)); sched('reqs'); resync();
 }
 async function declineRequest(id) {
-  S.requests = S.requests.filter(r => String(r.id) !== String(id)); sched('reqs');
-  await sb.from('friend_requests').update({ status: 'declined' }).eq('id', id);
+  const uid = S.uid;
+  const { data, error } = await sb.from('friend_requests').update({ status: 'declined' }).eq('id', id).select('id');
+  if (S.uid !== uid) return;
+  if (error || !data?.length) { toast('拒绝失败，请刷新后重试'); return; }
+  S.requests = S.requests.filter(r => String(r.id) !== String(id)); sched('reqs'); saveCache();
 }
 async function removeFriend(acc) {
   if (!confirm('确定删除好友 @' + acc + ' 吗？')) return;
+  const gen = sessionGeneration;
   const { error } = await sb.rpc('remove_friendship', { p_me: ME(), p_peer: acc });
+  if (gen !== sessionGeneration) return;
   if (error) { toast('删除失败：' + error.message); return; }
-  bcast('u:' + acc, 'fr', {});
+
   S.friends = S.friends.filter(a => a !== acc); sched('contacts'); resync();
 }
 
@@ -1232,7 +1227,11 @@ function envProblem() {
   if (typeof RTCPeerConnection === 'undefined') return '当前浏览器不支持 WebRTC 通话';
   return '';
 }
-const sig = (peer, t, data) => bcast('u:' + peer, 'sig', Object.assign({ t, from: ME(), name: S.me.nickname }, data));
+async function sig(peer, t, data) {
+  const { error } = await sb.rpc('chatter_call_signal', { peer, signal: { ...data, t } });
+  if (error) logErr('call-signal', error);
+  return !error;
+}
 function mkCall(peer, video, caller, id) {
   return { id: id || uuid(), peer, video, caller, pc: null, local: null, remote: null, connected: false, startedAt: 0, candBuf: [], candT: 0, timers: [], dcT: 0, clock: 0, muted: false, camOff: false, ended: false };
 }
@@ -1298,10 +1297,10 @@ function makePC(call) {
   if (call.video) { $('local-video').srcObject = call.local; playEl($('local-video')); }
   return pc;
 }
-function queueCand(call, c) { call.candBuf.push(c); if (!call.candT) call.candT = setTimeout(() => flushCand(call), 100); }
+function queueCand(call, c) { call.candBuf.push(c); if (!call.signalled) return; if (!call.candT) call.candT = setTimeout(() => flushCand(call), 100); }
 function flushCand(call) {
   clearTimeout(call.candT); call.candT = 0;
-  if (!call.candBuf.length || call.ended) return;
+  if (!call.signalled || !call.candBuf.length || call.ended) return;
   const c = call.candBuf; call.candBuf = []; sig(call.peer, 'ice', { id: call.id, c });
 }
 async function flushPendingIce(call) {
@@ -1333,7 +1332,7 @@ function onPcState(call) {
   }
 }
 async function startCall(video) {
-  if (S.call || S.incoming || !S.peer) return;
+  if (S.call || S.incoming || !S.peer || S.peer.startsWith('g:')) return;
   const pr = envProblem(); if (pr) { toast(pr); return; }
   if (!S.rt.user) { toast('通话通道还没连上，请稍后再试（我的 → 环境诊断）'); return; }
   const call = mkCall(S.peer, !!video, true); S.call = call;
@@ -1342,8 +1341,11 @@ async function startCall(video) {
     call.local = await getMedia(call); if (S.call !== call) { stopStream(call.local); return; }
     const pc = makePC(call);
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    if (S.call !== call) return;
     const ok = await sig(call.peer, 'invite', { id: call.id, video: call.video, sdp: { type: offer.type, sdp: offer.sdp } });
     if (!ok) throw new Error('信令发送失败，请检查网络');
+    if (S.call !== call) return;
+    call.signalled = true; flushCand(call);
     ctimer(call, () => { if (S.call === call && !call.connected) endCall('对方未接听', true); }, 45000);
   } catch (e) { logErr('startCall', e); if (S.call === call) endCall('无法发起通话：' + micError(e), false); }
 }
@@ -1376,8 +1378,11 @@ async function acceptCall() {
     await pc.setRemoteDescription(inc.sdp);
     await flushPendingIce(call);
     const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+    if (S.call !== call) return;
     const ok = await sig(call.peer, 'accept', { id: call.id, sdp: { type: ans.type, sdp: ans.sdp } });
     if (!ok) throw new Error('信令发送失败，请检查网络');
+    if (S.call !== call) return;
+    call.signalled = true; flushCand(call);
     ctimer(call, () => { if (S.call === call && !call.connected) endCall('连接超时：网络受限（可能需要配置 TURN 服务器）', true); }, 25000);
   } catch (e) { logErr('acceptCall', e); if (S.call === call) endCall('接听失败：' + micError(e), true); }
 }
@@ -1396,10 +1401,14 @@ async function onIce(p) {
   const call = S.call;
   if (call && call.id === p.id && call.pc && call.pc.remoteDescription) {
     for (const c of list) { try { await call.pc.addIceCandidate(c); } catch (e) {} }
-  } else { (S.pendingIce[p.id] = S.pendingIce[p.id] || []).push.apply(S.pendingIce[p.id], list); }
+  } else if (call?.id === p.id || S.incoming?.id === p.id) {
+    S.pendingIce[p.id] = (S.pendingIce[p.id] || []).concat(list).slice(-128);
+  }
 }
 function onSig(p) {
   if (!p || typeof p !== 'object' || typeof p.from !== 'string' || typeof p.id !== 'string' || !S.friends.includes(p.from)) return;
+  if (S.call?.id === p.id && S.call.peer !== p.from) return;
+  if (S.incoming?.id === p.id && S.incoming.from !== p.from) return;
   switch (p.t) {
     case 'invite': return onInvite(p);
     case 'accept': return onAccept(p);
@@ -1416,10 +1425,7 @@ function onSig(p) {
 function sendCallLog(call, dur) {
   const conv = convKeyOf(ME(), call.peer);
   const m = { id: uuid(), conv, from_acc: ME(), to_acc: call.peer, type: 'call', body: call.video ? 'video' : 'audio', dur, created_at: new Date().toISOString(), _st: 'sending' };
-  S.out.set(m.id, m);
-  if (S.conv === conv) { S.msgs.push(m); chatAppend(m, true); }
-  touchConv(conv, '[通话]', m.created_at, false);
-  deliver(m);
+  addLocal(m);
 }
 function endCall(reason, notify) {
   const call = S.call;
@@ -1445,10 +1451,11 @@ function startRealtime() {
   const filt = (table, col) => ({ schema: 'public', table, filter: col + '=eq.' + acc });
   let first = true;
   S.chDb = sb.channel('db-' + acc + '-' + gen)
-    .on('postgres_changes', Object.assign({ event: 'INSERT' }, filt('messages', 'to_acc')), p => { try { onDbMsg(p.new, 'ins'); } catch (e) { logErr('db-ins', e); } })
-    .on('postgres_changes', Object.assign({ event: 'UPDATE' }, filt('messages', 'to_acc')), p => { try { onDbMsg(p.new, 'upd'); } catch (e) { logErr('db-upd', e); } })
-    .on('postgres_changes', Object.assign({ event: '*' }, filt('conversations', 'owner_acc')), p => { try { if (p.eventType === 'DELETE') return; upsertConvRow(p.new); } catch (e) { logErr('db-conv', e); } })
+    .on('postgres_changes', Object.assign({ event: 'INSERT' }, filt('messages', 'to_acc')), p => { if (gen !== S.rtGen) return; try { onDbMsg(p.new, 'ins'); } catch (e) { logErr('db-ins', e); } })
+    .on('postgres_changes', Object.assign({ event: 'UPDATE' }, filt('messages', 'to_acc')), p => { if (gen !== S.rtGen) return; try { onDbMsg(p.new, 'upd'); } catch (e) { logErr('db-upd', e); } })
+    .on('postgres_changes', Object.assign({ event: '*' }, filt('conversations', 'owner_acc')), p => { if (gen !== S.rtGen) return; try { if (p.eventType === 'DELETE') return; upsertConvRow(p.new); } catch (e) { logErr('db-conv', e); } })
     .on('postgres_changes', Object.assign({ event: '*' }, filt('friend_requests', 'to_acc')), p => {
+      if (gen !== S.rtGen) return;
       try {
         const r = p.new; if (!r || !r.id) return;
         S.requests = S.requests.filter(x => String(x.id) !== String(r.id));
@@ -1463,16 +1470,15 @@ function startRealtime() {
       if (st === 'SUBSCRIBED') { if (!first) resyncSoon(); first = false; }
       else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') logErr('rt-db', err || st);
     });
-  S.chUser = sb.channel('u:' + acc, { config: { private: true } })
-    .on('broadcast', { event: 'm' }, ({ payload }) => onFastMsg(payload))
-    .on('broadcast', { event: 'r' }, ({ payload }) => { try { onFastRecall(payload); } catch (e) { logErr('fast-r', e); } })
-    .on('broadcast', { event: 'fr' }, () => resyncSoon())
-    .on('broadcast', { event: 'sig' }, ({ payload }) => { try { onSig(payload); } catch (e) { logErr('sig', e); } })
+  S.chUser = sb.channel('chatter-call:' + acc, { config: { private: true } })
+    .on('broadcast', { event: 'sig' }, ({ payload }) => {
+      if (gen === S.rtGen) Promise.resolve(onSig(payload)).catch(e => logErr('sig', e));
+    })
     .subscribe((st, err) => {
       if (gen !== S.rtGen) return;
       S.rt.user = st === 'SUBSCRIBED';
       if (st === 'SUBSCRIBED') showBanner('');
-      else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { logErr('rt-user', err || st); showBanner('实时通道未授权：通话/极速消息不可用。请重新执行最新的 setup.sql（含 realtime.messages 策略）'); }
+      else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { logErr('rt-user', err || st); showBanner('通话连接暂不可用，正在重连'); }
     });
 }
 let resyncT = 0;
@@ -1494,10 +1500,15 @@ function startTimers() {
     if (document.hidden || !sb || !S.me) return;
     n++;
     if (!(S.rt.db && S.rt.user) || n % 5 === 0) resync();       // 实时正常：每 30 秒校对一次；异常：每 6 秒
-    if (!S.rt.db && S.conv) syncChat();
+
   }, 6000);
 }
 function teardown() {
+  sessionGeneration++; leaveChat(); S.syncing = false; S.hist = false;
+  clearTimeout(searchT); clearTimeout(saveT);
+  for (const t of Object.values(readT)) clearTimeout(t);
+  readT = {}; S.pendingIce = {};
+  $('search-results').replaceChildren(); $('chat-messages').replaceChildren(); $('search-input').value = '';
   S.started = false;
   clearInterval(S.tm); clearTimeout(resyncT); clearTimeout(S.incTimer);
   S.rtGen++; S.presGen++;
@@ -1513,27 +1524,34 @@ function teardown() {
 
 /* ================= 登录 / 启动 ================= */
 async function start(user) {
+  const gen = sessionGeneration;
   S.started = true; S.uid = user.id;
   if (!S.me) { const c = LS.get(ck(user.id)); if (c && c.me) hydrate(c); }
   showApp(); renderAll();                       // 有缓存就先显示（秒开）
   try {
     let b = await bootstrap();
-    if (!b) { await ensureProfile(user); b = await bootstrap(); }
+    if (gen !== sessionGeneration) return;
+    if (!b) { await ensureProfile(user); if (gen !== sessionGeneration) return; b = await bootstrap(); }
+    if (gen !== sessionGeneration) return;
     if (!b || !b.me) throw new Error('无法读取账号档案');
     applyBoot(b); showBanner('');
   } catch (e) {
+    if (gen !== sessionGeneration) return;
     logErr('boot', e);
     if (!S.me) { teardown(); showAuth('加载失败：' + (e.message || '请重试')); return; }
-    showBanner(e.message && /setup\.sql/.test(e.message) ? e.message : '网络较慢，先显示缓存数据…');
+    showBanner('暂时无法同步，正在显示缓存数据');
   }
+  await restoreOutbox(user.id, gen).catch(e => logErr('outbox', e));
+  if (gen !== sessionGeneration) return;
   S.started = true;
   startRealtime(); startTimers();
-  setTimeout(setupPresence, 1200);
+  setTimeout(() => { if (gen === sessionGeneration) setupPresence(); }, 1200);
 }
 async function onAuth(ev, session) {
   if (!session) { if (ev === 'INITIAL_SESSION' || ev === 'SIGNED_OUT') { teardown(); showAuth(); $('login-pass').value = ''; } return; }
+  if (S.uid && S.uid !== session.user.id) teardown();
   S.token = session.access_token;
-  if (ev === 'TOKEN_REFRESHED') { try { sb.realtime.setAuth(session.access_token); } catch (e) {} return; }
+  if (ev === 'TOKEN_REFRESHED' && S.started) { try { sb.realtime.setAuth(session.access_token); } catch (e) {} return; }
   if (S.started && S.uid === session.user.id) return;
   await start(session.user);
 }
@@ -1569,8 +1587,8 @@ function bindUI() {
     try {
       await ready;
       let { error } = await sb.auth.signInWithPassword({ email: acc + '@chatter.local', password: pass });
-      if (error) { const r2 = await sb.auth.signInWithPassword({ email: acc + '@gmail.com', password: pass }); error = r2.error; }
-      msgAuth(error ? '❌ 账号或密码错误' : '');
+      if (error && error.code === 'invalid_credentials') { const r2 = await sb.auth.signInWithPassword({ email: acc + '@gmail.com', password: pass }); error = r2.error; }
+      msgAuth(error ? (error.code === 'invalid_credentials' ? '账号或密码错误' : '登录失败：' + error.message) : '');
     } catch (err) { msgAuth('❌ 登录失败：' + (err.message || '网络异常')); } finally { btn.disabled = false; }
   });
   $('register-form').addEventListener('submit', async e => {
@@ -1582,13 +1600,10 @@ function bindUI() {
     btn.disabled = true; msgAuth('注册中…');
     try {
       await ready;
-      const ex = await sb.rpc('account_exists', { p_acc: acc });
-      if (ex.error) { msgAuth('❌ 检查账号失败：' + ex.error.message + '（请先执行 setup.sql）'); return; }
-      if (ex.data) { msgAuth('❌ 账号已存在'); return; }
       const { data: up, error } = await sb.auth.signUp({ email: acc + '@chatter.local', password: pass, options: { data: { account_id: acc, nickname: name } } });
-      if (error) { msgAuth('❌ ' + error.message); return; }
+      if (error) { msgAuth(error.code === 'user_already_exists' ? '账号已被使用' : '注册失败：' + error.message); return; }
       if (!up || !up.user) { msgAuth('❌ 注册失败'); return; }
-      msgAuth(up.session ? '' : '⚠️ 请到邮箱确认后再登录（或在 Supabase 关闭邮箱确认）');
+      msgAuth(up.session ? '' : '注册尚未激活，请联系管理员');
     } catch (err) { msgAuth('❌ 注册失败：' + (err.message || '网络异常')); } finally { btn.disabled = false; }
   });
 
@@ -1627,15 +1642,16 @@ function bindUI() {
   box.addEventListener('load', e => { if (e.target && e.target.tagName === 'IMG' && S.stick) box.scrollTop = box.scrollHeight; }, true);
   box.addEventListener('click', e => {
     const retry = e.target.closest('.st.failed'); if (retry) { retryMsg(retry.closest('.msg').dataset.id); return; }
-    const v = e.target.closest('.bubble.voice'); if (v) { togglePlay(v.closest('.msg').dataset.id, v.dataset.url); return; }
-    const im = e.target.closest('.bubble.img img'); if (im) { $('lightbox-img').src = im.src; $('lightbox').classList.add('active'); }
+    const v = e.target.closest('.bubble.voice'); if (v) { togglePlay(v.closest('.msg').dataset.id); return; }
+    const im = e.target.closest('.bubble.img img'); if (im?.dataset.failed) { delete im.dataset.failed; im.dataset.media = ''; loadImages(im.parentElement); return; }
+    if (im?.hasAttribute('src')) { $('lightbox-img').dataset.id = im.closest('.msg').dataset.id; $('lightbox-img').src = im.src; $('lightbox').classList.add('active'); }
   });
   let pressT = 0;
   const mineBubble = e => e.target.closest && e.target.closest('.msg[data-mine="true"] .bubble');
   box.addEventListener('contextmenu', e => { const b = mineBubble(e); if (!b) return; e.preventDefault(); showMsgMenu(b.closest('.msg').dataset.id); });
   box.addEventListener('touchstart', e => { const b = mineBubble(e); if (!b) return; clearTimeout(pressT); pressT = setTimeout(() => { showMsgMenu(b.closest('.msg').dataset.id); try { if (navigator.vibrate) navigator.vibrate(40); } catch (x) {} }, 550); }, { passive: true });
   ['touchend', 'touchmove', 'touchcancel'].forEach(ev => box.addEventListener(ev, () => clearTimeout(pressT), { passive: true }));
-  $('lightbox').onclick = () => { $('lightbox').classList.remove('active'); $('lightbox-img').src = ''; };
+  $('lightbox').onclick = () => { $('lightbox').classList.remove('active'); $('lightbox-img').removeAttribute('src'); delete $('lightbox-img').dataset.id; };
   $('msg-menu-backdrop').onclick = closeMenu; $('msg-menu-recall').onclick = doRecall;
 
   /* 输入栏 */
@@ -1645,6 +1661,7 @@ function bindUI() {
   sendBtn.addEventListener('touchend', e => { e.preventDefault(); sendText(); }, { passive: false });
   sendBtn.addEventListener('click', e => { e.preventDefault(); sendText(); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendText(); } });
+  input.addEventListener('input', saveDraft);
   input.addEventListener('focus', () => $('emoji-panel').classList.remove('active'));
   let audioMode = false;
   $('btn-audio-toggle').onclick = () => {
@@ -1652,7 +1669,7 @@ function bindUI() {
     $('btn-audio-toggle').classList.toggle('audio-mode', audioMode);
   };
   $('btn-emoji').onclick = () => $('emoji-panel').classList.toggle('active');
-  document.querySelectorAll('#emoji-panel span').forEach(s => { s.onclick = () => { input.value += s.textContent; }; });
+  document.querySelectorAll('#emoji-panel button').forEach(s => { s.onclick = () => { input.value += s.textContent; saveDraft(); }; });
   $('btn-img').onclick = () => $('file-input').click();
   $('file-input').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; sendImage(f).catch(x => { logErr('img', x); toast('图片发送失败'); }); };
 
@@ -1664,6 +1681,9 @@ function bindUI() {
   const onDown = e => { e.preventDefault(); if (down) return; down = true; if (!e.touches) { window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp); } recStart(gy(e)); };
   ab.addEventListener('touchstart', onDown, { passive: false }); ab.addEventListener('touchmove', onMove, { passive: false });
   ab.addEventListener('touchend', onUp, { passive: false }); ab.addEventListener('touchcancel', onUp, { passive: false });
+  ab.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) onDown(e); });
+  ab.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') onUp(e); });
+  ab.addEventListener('blur', () => { if (down) { down = false; recAbort(); } });
   ab.addEventListener('mousedown', onDown); ab.addEventListener('contextmenu', e => e.preventDefault());
 
   /* 通话 */
@@ -1681,10 +1701,23 @@ function bindUI() {
   paintSnd(); sndBtn.onclick = () => { SFX.setOn(!SFX.isOn()); paintSnd(); };
   $('btn-copylog').onclick = () => { const t = $('diag').textContent + '\n\n' + LOG.join('\n'); try { navigator.clipboard.writeText(t).then(() => toast('已复制'), () => toast('复制失败')); } catch (e) { toast('复制失败'); } };
   $('btn-logout').onclick = async () => {
-    teardown();
-    try { Object.keys(localStorage).forEach(k => { if (k.indexOf('ch2') === 0) localStorage.removeItem(k); }); } catch (e) {}
-    try { if (sb) await sb.auth.signOut(); } catch (e) {}
-    location.reload();
+    const uid = S.uid, btn = $('btn-logout');
+    btn.disabled = true;
+    try {
+      const { error } = await sb.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      teardown();
+      if (uid) {
+        LS.del(ck(uid));
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('ch2m:' + uid + ':') || key.startsWith('chDraft:' + uid + ':')) LS.del(key);
+        }
+        LS.del('ch2midx:' + uid);
+        await outbox.clear(uid).catch(e => logErr('outbox', e));
+      }
+      showAuth('已退出登录');
+    } catch (e) { toast('退出失败，请检查网络后重试'); }
+    finally { btn.disabled = false; }
   };
 
   /* 页面回到前台：立刻校对 */
@@ -1692,6 +1725,7 @@ function bindUI() {
     if (document.hidden || !sb || !S.me) return;
     if (!S.rt.db || !S.rt.user) startRealtime();
     if (!S.presCh || S.presCh.state !== 'joined') setupPresence(); else { try { S.presCh.track({ t: now() }); } catch (e) {} }
+    if (S.conv) markReadSoon(S.conv);
     resyncSoon();
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) recAbort(); else { wake(); if (S.call) wakeOn(); } });
@@ -1700,25 +1734,20 @@ function bindUI() {
 
 /* ================= 启动 ================= */
 function boot() {
-  ready = (window.__lib || Promise.reject(new Error('依赖库加载失败'))).then(initClient);
-  ready.then(() => { if (/^⏳/.test($('auth-msg').textContent)) msgAuth(''); }, () => {});
+  ready = Promise.resolve().then(initClient);
+  ready.then(() => { if ($('auth-msg').textContent === '正在加载…') msgAuth(''); }, () => {});
   ready.catch(e => {
     logErr('lib', e);
-    var why = (window.__libErr || []).join('；'); if (!S.me) { showAuth(); msgAuth('❌ 依赖库加载失败，请检查网络后刷新页面' + (why ? '（' + why.slice(0, 300) + '）' : '')); } else showBanner('依赖库未加载，当前为离线缓存');
+    if (!S.me) { showAuth(); msgAuth('❌ 组件加载失败，请刷新页面重试'); } else showBanner('依赖库未加载，当前为离线缓存');
   });
-  bindUI(); bindViewport(); setupManifest();
+  bindUI(); bindViewport();
   try {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
-      window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+      window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => logErr('offline', e)); });
   } catch (e) {}
-  const uid = peekUid();
-  if (uid) {
-    const c = LS.get(ck(uid));
-    if (c && c.me) { S.uid = uid; hydrate(c); }
-    showApp(); renderAll();            // 已登录过：直接进主界面，不闪登录页
-  } else { showAuth(); msgAuth('⏳ 正在加载依赖库…（首次约需几秒到几十秒）'); }
+  showAuth(); msgAuth('正在加载…');
 }
-if (window.__TEST__) window.__T = { S, openConv, sendText, onFastMsg, onSig, startCall, acceptCall, endCall, recStart, recEnd, recMove, encodeWav, msgHTML, closeChat, onIncoming, upsertMsg, bcast, deliver, runSearch, addLocal, newMsg, getSb: () => sb, getReady: () => ready, LOG };
+if (window.__TEST__) window.__T = { S, openConv, sendText, onSig, startCall, acceptCall, endCall, recStart, recEnd, recMove, encodeWav, msgHTML, closeChat, onIncoming, upsertMsg, deliver, runSearch, addLocal, newMsg, getSb: () => sb, getReady: () => ready, LOG };
 boot();
 })();
 
