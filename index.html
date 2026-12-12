@@ -978,7 +978,9 @@ async function doRecall() {
   patchMsg(id, { type: 'recalled', body: '' });
   const { data, error } = await sb.from('messages').update({ type: 'recalled', body: '' }).eq('id', id).select('id');
   if (error || !data || !data.length) { patchMsg(id, prev); toast('撤回失败：' + (error ? error.message : '已超时')); return; }
-
+  if (['image', 'voice'].includes(prev.type) && !prev.body.startsWith('dm:')) {
+    toast('已撤回消息。旧版附件的原链接仍可访问');
+  }
   saveMsgsSoon();
 }
 

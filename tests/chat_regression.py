@@ -1,5 +1,6 @@
 """Run with Python Playwright and Chromium installed: python tests/chat_regression.py."""
 import functools
+import json
 import os
 import shutil
 import threading
@@ -134,15 +135,78 @@ def exercise(browser, base, width):
     print(f"{width}px: registration, drafts, length, durable retry, attachment recipient, concurrent history, search passed")
 
 
+def check_call(browser, base):
+    # Exercise the real WebRTC and UI with a local, authenticated-signal stand-in.
+    # Puppeted microphones/cameras and host-only ICE keep media on this machine.
+    ice_servers = json.loads(os.environ.get('CHATTER_TEST_ICE_SERVERS', '[]'))
+    contexts, peers = [], {}
+    for account, friend in [("alice", "bob"), ("bob", "alice")]:
+        ctx = browser.new_context(permissions=["microphone", "camera"], service_workers="block")
+        contexts.append(ctx)
+        page = ctx.new_page()
+        peers[account] = page
+        sdk = SDK.replace("account_id:'me'", f"account_id:'{account}'").replace(
+            "['alice','bob'].map", f"['{friend}'].map")
+        ctx.route("**/vendor/supabase-*.js", lambda route: route.fulfill(
+            content_type="text/javascript", body=sdk))
+        page.add_init_script('window.testIceServers=' + json.dumps(ice_servers) + """;window.__TEST__=true; sessionStorage.login='1';
+            const NativePC=RTCPeerConnection;
+            window.RTCPeerConnection=class extends NativePC {
+                constructor(opts) { super({...opts,iceServers:window.testIceServers}); }
+            };""")
+        page.goto(base)
+        page.wait_for_function("!!__T.S.rt.user")
+        page.evaluate("peer=>__T.openConv('alice::bob',peer)", friend)
+
+    def relay():
+        for sender, page in peers.items():
+            for event in page.evaluate("world.signals.splice(0)"):
+                target = event["peer"]
+                peers[target].evaluate("""([target,payload])=>
+                    world.events['chatter-call:'+target+':sig']({payload})""",
+                    [target, {**event["signal"], "from": sender}])
+
+    def until(check):
+        from time import monotonic
+        deadline = monotonic() + 12
+        while monotonic() < deadline:
+            relay()
+            if check():
+                return
+            peers["alice"].wait_for_timeout(50)
+        states = {name: page.evaluate("""()=>({status:document.querySelector('#call-status').textContent,
+            pc:__T.S.call?.pc?.connectionState,ice:__T.S.call?.pc?.iceConnectionState,
+            gather:__T.S.call?.pc?.iceGatheringState, local:__T.S.call?.pc?.localDescription?.sdp?.match(/a=candidate/g)?.length,remote:__T.S.call?.pc?.remoteDescription?.sdp?.match(/a=candidate/g)?.length,signalling:__T.S.call?.pc?.signalingState,log:__T.LOG})""") for name,page in peers.items()}
+        raise AssertionError(f"Local call timed out: {states}")
+
+    alice, bob = peers["alice"], peers["bob"]
+    alice.locator("#btn-video-call").click()
+    until(lambda: bob.locator("#btn-answer").is_visible())
+    bob.locator("#btn-answer").click()
+    until(lambda: all(p.evaluate("""__T.S.call?.pc?.signalingState==='stable' &&
+        !!__T.S.call.pc.remoteDescription && document.querySelector('#remote-video').srcObject?.getVideoTracks().length>0""")
+        for p in peers.values()))
+    if ice_servers:
+        until(lambda: all(p.evaluate("!!__T.S.call?.connected") for p in peers.values()))
+    assert all(p.evaluate("document.querySelector('#remote-video').muted") for p in peers.values())
+    alice.locator("#btn-hangup").click()
+    until(lambda: bob.evaluate("!__T.S.call"))
+    for ctx in contexts:
+        ctx.close()
+    print("Two-browser video offer, answer, remote track and hangup passed")
+
+
 if __name__ == "__main__":
     handler = functools.partial(QuietHandler, directory=str(ROOT))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}/"
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"))
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM") or shutil.which("chromium"),
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-features=WebRtcHideLocalIpsWithMdns"])
         for width in (390, 1280):
             exercise(browser, base, width)
+        check_call(browser, base)
         # Real bundled SDK, real service worker, isolated logged-out browser.
         ctx = browser.new_context()
         p = ctx.new_page()
