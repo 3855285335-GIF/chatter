@@ -1,0 +1,4 @@
+# GitHub Pages serves the browser app from the repository root.
+exclude:
+  - tests/
+  - supabase/
