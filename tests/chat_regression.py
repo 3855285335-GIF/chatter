@@ -16,6 +16,7 @@ const me = {account_id:'me', nickname:'Me'};
 const friends = ['alice','bob'].map(account_id => ({account_id,nickname:account_id}));
 window.world = { writes:[], uploads:[], signals:[], searches:[], offline:false, inbox:[], saved:[], events:{} };
 const db = world;
+db.groups = [{id:'12345678-aaaa-4000-8000-111111111111',name:'周末球局'}];
 function authEvent() { db.onAuth('SIGNED_IN',{user,access_token:'test'}); }
 window.supabase = {createClient() {return {
   auth: {
@@ -24,7 +25,11 @@ window.supabase = {createClient() {return {
     async signOut() {delete sessionStorage.login;db.onAuth('SIGNED_OUT',null);return {};}
   },
   rpc: async (name,args) => {
-    if(name==='bootstrap') return {data:{me,friends,convs:[],requests:[]}};
+    if(name==='heartbeat') return {data:null};
+    if(name==='friends_seen') return {data:[]};
+    if(name==='bootstrap') return {data:{me,friends,convs:db.groups.map(g=>({
+      conv_key:'g:'+g.id,peer_acc:'g:'+g.id
+    })),requests:[]}};
     if(name==='chatter_call_signal') {db.signals.push(args);return {};}
     throw Error('Unexpected RPC '+name);
   },
@@ -47,6 +52,7 @@ window.supabase = {createClient() {return {
           if(db.offline) return {error:{message:'offline'}};
           const data={...row,created_at:new Date().toISOString()};db.saved.push(data);return {data};
         }
+        if(table==='chat_groups') return {data:db.groups};
         if(table==='messages' && op==='select') {
           const snapshot=db.saved.filter(m=>m.conv_key===conv);
           if(db.slowHistory) {db.slowHistory=false;await new Promise(r=>db.finishHistory=r);}
@@ -87,6 +93,23 @@ def exercise(browser, base, width):
         page.locator(selector).fill(value)
     page.locator("#register-form button").click()
     page.wait_for_function("!!__T.S.rt.user")
+
+    group = page.locator("#conv-list .conv-item").filter(has_text="周末球局")
+    group.click()
+    assert page.locator("#chat-title").inner_text() == "周末球局"
+    assert page.locator("#btn-video-call").is_hidden()
+    page.evaluate("""()=>{const topic=Object.keys(world.events).find(k=>k.startsWith('group-chat-')&&k.endsWith(':*'));
+      if (!topic) throw Error('Group subscription missing');
+      const row={id:crypto.randomUUID(),type:'text',conv_key:__T.S.conv,from_acc:'alice',
+        to_acc:__T.S.conv,body:'现在开球',created_at:new Date().toISOString()};
+      world.events[topic]({eventType:'INSERT',new:row});
+      window.fixtureRecall=()=>world.events[topic]({eventType:'UPDATE',new:{...row,type:'recalled',body:''}});
+    }""")
+    page.locator("#chat-messages").get_by_text("现在开球", exact=True).wait_for()
+    page.evaluate("fixtureRecall()")
+    page.locator("#chat-messages .recalled").wait_for()
+    page.locator("#chat-back").click()
+    page.wait_for_function("!__T.S.conv")
 
     def chat(peer):
         page.evaluate("peer=>__T.openConv([peer,'me'].sort().join('::'),peer)", peer)
